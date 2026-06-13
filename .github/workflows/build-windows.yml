@@ -1,0 +1,56 @@
+name: Build Windows EXE
+
+# Запускается вручную владельцем репозитория.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # Разрешаем запуск только владельцу репозитория.
+    if: github.actor == github.repository_owner
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Compute short commit SHA
+        id: vars
+        shell: bash
+        run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build EXE
+        run: pyinstaller --onefile --windowed --name merge_folders_gui merge_folders_gui.py
+
+      - name: Package ZIP
+        shell: bash
+        run: |
+          SHA="${{ steps.vars.outputs.sha }}"
+          ZIP="merge-folders-gui-${SHA}.zip"
+          mkdir -p release
+          cp dist/merge_folders_gui.exe release/
+          cp README.md release/ 2>/dev/null || true
+          cd release
+          7z a "../${ZIP}" ./*
+          echo "Создан архив ../${ZIP}"
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ steps.vars.outputs.sha }}-${{ github.run_number }}
+          name: Build ${{ steps.vars.outputs.sha }} (#${{ github.run_number }})
+          body: |
+            Сборка Windows EXE для коммита `${{ github.sha }}`.
+            Архив: `merge-folders-gui-${{ steps.vars.outputs.sha }}.zip`
+          files: merge-folders-gui-${{ steps.vars.outputs.sha }}.zip
